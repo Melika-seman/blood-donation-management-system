@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../config/prisma';
+import { createNotification } from './notificationController';
 
 const mapRequestToFrontend = (req: any) => ({
     ...req,
@@ -10,7 +11,7 @@ const mapRequestToFrontend = (req: any) => ({
 export const getRequests = async (req: Request, res: Response): Promise<void> => {
     try {
         const requests = await prisma.request.findMany({
-            include: { hospital: true },
+            include: { hospital: true, donation: true },
             orderBy: { requestedAt: 'desc' }
         });
         res.json(requests.map(mapRequestToFrontend));
@@ -30,10 +31,19 @@ export const createRequest = async (req: Request, res: Response): Promise<void> 
                 bloodType: data.bloodType,
                 urgency: data.urgency,
                 unitsNeeded: parseInt(data.unitsNeeded),
+                note: data.note,
                 status: 'pending'
             },
             include: { hospital: true }
         });
+
+        // Notification
+        await createNotification(
+            `New Urgent Blood Request from ${(newRequest as any).hospital?.name || 'Hospital'} for ${newRequest.bloodType}`,
+            'BLOOD_REQUEST',
+            newRequest.id
+        );
+
         res.status(201).json(mapRequestToFrontend(newRequest));
     } catch (error: any) {
         console.error("Create Request Error", error);
@@ -51,7 +61,7 @@ export const updateRequest = async (req: Request, res: Response): Promise<void> 
                 ...updates,
                 unitsNeeded: updates.unitsNeeded ? parseInt(updates.unitsNeeded) : undefined
             },
-            include: { hospital: true }
+            include: { hospital: true, donation: true }
         });
         res.json(mapRequestToFrontend(updated));
     } catch (error) {
